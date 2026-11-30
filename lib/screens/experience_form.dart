@@ -1,5 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import 'package:myportofolio_mobile/models/experience.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 
 class ExperienceFormPage extends StatefulWidget {
@@ -19,6 +24,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
   String _category = "full-time";
   String _thumbnail = "";
   DateTime? _endedAt;
+  bool _isSubmitting = false;
 
   // the stored value goes to the API later, the label is only for the user
   static const Map<String, String> _categories = {
@@ -57,6 +63,112 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
       hintText: hint,
       labelText: label,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(5.0)),
+    );
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    // checked again here and not only on the way in, because the token may have
+    // been revoked while the form sat open
+    if (!await ensureLoggedIn(context)) return;
+    if (!mounted) return;
+
+    final auth = context.read<AuthState>();
+    final apiClient = context.read<ApiClient>();
+    final messenger = ScaffoldMessenger.of(context);
+    final token = auth.token;
+    if (token == null) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      await apiClient.createExperience(
+        Experience(
+          title: _title,
+          description: _description,
+          category: _category,
+          thumbnail: _thumbnail,
+          // a DateTime, so the generated encoder writes a full ISO timestamp.
+          // ended_at is a DateTimeField and DRF rejects a date only string.
+          endedAt: _endedAt,
+        ),
+        token: token,
+      );
+      if (!mounted) return;
+      _showSaved();
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) {
+        // the server does not know this token any more, so the session restarts
+        await auth.logout();
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text("Session expired, please log in again."),
+          ),
+        );
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            error.statusCode == 403
+                ? "This account may not add an experience."
+                : "Could not save, the server answered ${error.statusCode}.",
+          ),
+        ),
+      );
+    } catch (error) {
+      // an unreachable backend throws ClientException, not ApiException
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Cannot reach the server.")),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
+  void _showSaved() {
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Experience added!'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Role: $_title'),
+                Text('Description: $_description'),
+                Text('Type of work: ${_categories[_category]}'),
+                Text('Image URL: $_thumbnail'),
+                Text(
+                  'End date: ${_endedAtController.text.isEmpty ? "ongoing" : _endedAtController.text}',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              child: const Text('OK'),
+              onPressed: () {
+                Navigator.pop(context);
+                _formKey.currentState!.reset();
+                // reset does not touch a controller, so clear it by hand
+                _endedAtController.clear();
+                setState(() {
+                  _endedAt = null;
+                  _category = 'full-time';
+                });
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -183,53 +295,21 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                     style: ButtonStyle(
                       backgroundColor: WidgetStateProperty.all(Colors.indigo),
                     ),
-                    onPressed: () {
-                      if (_formKey.currentState!.validate()) {
-                        showDialog(
-                          context: context,
-                          builder: (context) {
-                            return AlertDialog(
-                              title: const Text('Experience added!'),
-                              content: SingleChildScrollView(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Role: $_title'),
-                                    Text('Description: $_description'),
-                                    Text(
-                                      'Type of work: ${_categories[_category]}',
-                                    ),
-                                    Text('Image URL: $_thumbnail'),
-                                    Text(
-                                      'End date: ${_endedAtController.text.isEmpty ? "ongoing" : _endedAtController.text}',
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  child: const Text('OK'),
-                                  onPressed: () {
-                                    Navigator.pop(context);
-                                    _formKey.currentState!.reset();
-                                    // reset does not touch a controller, so clear it by hand
-                                    _endedAtController.clear();
-                                    setState(() {
-                                      _endedAt = null;
-                                      _category = 'full-time';
-                                    });
-                                  },
-                                ),
-                              ],
-                            );
-                          },
-                        );
-                      }
-                    },
-                    child: const Text(
-                      "Save",
-                      style: TextStyle(color: Colors.white),
-                    ),
+                    // disabled while the request runs, so a double tap cannot post twice
+                    onPressed: _isSubmitting ? null : _submit,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            "Save",
+                            style: TextStyle(color: Colors.white),
+                          ),
                   ),
                 ),
               ),

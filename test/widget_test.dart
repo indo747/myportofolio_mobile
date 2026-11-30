@@ -26,7 +26,10 @@ const Map<String, dynamic> _savedExperience = {
 };
 
 /// No test may reach the real backend, so every endpoint is answered here.
-http.Client _fakeBackend(List<Map<String, dynamic>> experiences) {
+http.Client _fakeBackend(
+  List<Map<String, dynamic>> experiences,
+  int postStatus,
+) {
   return MockClient((request) async {
     switch (request.url.path) {
       case '/api/v1/auth/token/':
@@ -34,9 +37,12 @@ http.Client _fakeBackend(List<Map<String, dynamic>> experiences) {
       case '/api/v1/auth/logout/':
         return http.Response('', 204);
       case '/api/v1/experience/':
-        return request.method == 'POST'
+        if (request.method != 'POST') {
+          return http.Response(jsonEncode(experiences), 200);
+        }
+        return postStatus == 201
             ? http.Response(jsonEncode(_savedExperience), 201)
-            : http.Response(jsonEncode(experiences), 200);
+            : http.Response('{"detail": "no"}', postStatus);
       default:
         return http.Response('', 404);
     }
@@ -46,8 +52,9 @@ http.Client _fakeBackend(List<Map<String, dynamic>> experiences) {
 Widget buildApp({
   String? initialToken,
   List<Map<String, dynamic>> experiences = const [],
+  int postStatus = 201,
 }) => MyApp(
-  apiClient: ApiClient(client: _fakeBackend(experiences)),
+  apiClient: ApiClient(client: _fakeBackend(experiences, postStatus)),
   initialToken: initialToken,
 );
 
@@ -289,6 +296,35 @@ void main() {
       await tester.tap(find.byTooltip('Open navigation menu'));
       await tester.pumpAndSettle();
       // the drawer watches the session, so the tile flipped back
+      expect(find.text('Login'), findsOneWidget);
+    });
+
+    testWidgets('a token the server rejects ends the session', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        buildApp(initialToken: 'revoked-token', postStatus: 401),
+      );
+
+      await tester.tap(find.text('Add Experience'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(0), 'IT Consultant');
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'Built internal tools.',
+      );
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Session expired, please log in again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Experience added!'), findsNothing);
+
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      // the 401 cleared the token, so the drawer offers a login again
       expect(find.text('Login'), findsOneWidget);
     });
   });
