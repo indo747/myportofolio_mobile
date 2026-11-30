@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import 'package:myportofolio_mobile/screens/experience_form.dart';
 import 'package:myportofolio_mobile/screens/experience_list.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 
 class ItemHomepage {
   final String name;
@@ -23,15 +26,38 @@ class ItemCard extends StatelessWidget {
       color: item.color,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTap: () {
-          // push and not pushReplacement, so the back button returns to the menu
+        onTap: () async {
+          // taken up front, so nothing reaches for a context after an await
+          final messenger = ScaffoldMessenger.of(context);
+
           if (item.name == "Add Experience") {
+            if (!await ensureLoggedIn(context)) return;
+            // the guard pushed a route of its own, so this context may be gone
+            if (!context.mounted) return;
+            // push and not pushReplacement, so the back button returns to the menu
             Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (context) => const ExperienceFormPage(),
               ),
             );
+            return;
+          }
+
+          if (item.name == "Logout") {
+            final auth = context.read<AuthState>();
+            if (!auth.isLoggedIn) {
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  const SnackBar(content: Text("You are not logged in.")),
+                );
+              return;
+            }
+            await auth.logout();
+            messenger
+              ..hideCurrentSnackBar()
+              ..showSnackBar(const SnackBar(content: Text("Logged out.")));
             return;
           }
 
@@ -47,7 +73,7 @@ class ItemCard extends StatelessWidget {
 
           // the cards without a destination of their own still answer the tap,
           // hiding the old bar first so fast taps do not queue up
-          ScaffoldMessenger.of(context)
+          messenger
             ..hideCurrentSnackBar()
             ..showSnackBar(
               SnackBar(content: Text("You pressed the ${item.name} button!")),

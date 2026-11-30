@@ -95,7 +95,7 @@ void main() {
   });
 
   group('navigation', () {
-    testWidgets('the drawer lists both destinations', (
+    testWidgets('the drawer lists every destination', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(buildApp());
@@ -107,12 +107,16 @@ void main() {
       expect(find.text('Home'), findsOneWidget);
       // once on the action card, once in the drawer
       expect(find.text('Add Experience'), findsNWidgets(2));
+      expect(find.text('View Experience'), findsNWidgets(2));
+      // signed out, so the session tile offers to log in
+      expect(find.text('Login'), findsOneWidget);
     });
 
     testWidgets('the Add Experience card opens the form', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(buildApp());
+      // with a token in place the guard waves the tap through
+      await tester.pumpWidget(buildApp(initialToken: 'test-token'));
 
       await tester.tap(find.text('Add Experience'));
       await tester.pumpAndSettle();
@@ -124,7 +128,7 @@ void main() {
 
   group('experience form', () {
     Future<void> openForm(WidgetTester tester) async {
-      await tester.pumpWidget(buildApp());
+      await tester.pumpWidget(buildApp(initialToken: 'test-token'));
       await tester.tap(find.text('Add Experience'));
       await tester.pumpAndSettle();
     }
@@ -209,6 +213,83 @@ void main() {
       // only the detail screen shows the description and the star count
       expect(find.text('Built internal tools.'), findsOneWidget);
       expect(find.text('0 star(s)'), findsOneWidget);
+    });
+  });
+
+  group('session', () {
+    testWidgets('Add Experience asks for a login while signed out', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildApp());
+
+      await tester.tap(find.text('Add Experience'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter a username.'), findsNothing);
+      expect(find.widgetWithText(AppBar, 'Login'), findsOneWidget);
+      // the guard stopped the tap, so the form is not on the stack
+      expect(find.text('Add Experience Form'), findsNothing);
+    });
+
+    testWidgets('an empty login form refuses to submit', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildApp());
+
+      await tester.tap(find.text('Add Experience'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Login'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter a username.'), findsOneWidget);
+      expect(find.text('Enter a password.'), findsOneWidget);
+    });
+
+    testWidgets('a successful login continues to the form', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildApp());
+
+      await tester.tap(find.text('Add Experience'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'tahirahmad');
+      await tester.enterText(find.byType(TextFormField).at(1), 'secret');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Login'));
+      await tester.pumpAndSettle();
+
+      // the guard got its true back and pushed the form the tap was meant for
+      expect(find.text('Add Experience Form'), findsOneWidget);
+    });
+
+    testWidgets('the Logout card says so when there is no session', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildApp());
+
+      // the fourth card sits below the 600px test viewport, so the tap would miss
+      await tester.ensureVisible(find.text('Logout'));
+      await tester.tap(find.text('Logout'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('You are not logged in.'), findsOneWidget);
+    });
+
+    testWidgets('the Logout card revokes an existing session', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildApp(initialToken: 'test-token'));
+
+      await tester.ensureVisible(find.text('Logout'));
+      await tester.tap(find.text('Logout'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Logged out.'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      // the drawer watches the session, so the tile flipped back
+      expect(find.text('Login'), findsOneWidget);
     });
   });
 }
