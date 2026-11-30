@@ -1,3 +1,5 @@
+[![CI](https://github.com/indo747/myportofolio_mobile/actions/workflows/main.yaml/badge.svg)](https://github.com/indo747/myportofolio_mobile/actions/workflows/main.yaml)
+
 Name : Tahir Ahmad
 NPM : 2606816466
 Class : PBP
@@ -7,24 +9,52 @@ Class : PBP
 Flutter mobile client for my personal portfolio in Platform-Based Programming
 (CSGE602022) at Universitas Indonesia, odd semester 2026/2027. It is the companion
 to the Django web portfolio at
-[indo747/myportofolio](https://github.com/indo747/myportofolio) and will read from
-that project's `/api/v1/` endpoints in a later tutorial.
+[indo747/myportofolio](https://github.com/indo747/myportofolio) and reads from that
+project's `/api/v1/` endpoints.
 
 The home screen shows three info cards with my student details and a grid of action
-cards for the portfolio sections the Django backend serves, namely Experience and
-Education. Each action card currently answers with a snack bar.
+cards. View Experience opens a list that is loaded from the backend and leads to a
+detail screen. Add Experience asks for a login and then posts a new entry through the
+API. Logout revokes the token. View Education still answers with a snack bar, because
+the Education section is the one the individual assignments build on rather than the
+tutorials.
 
 ## Setup
 
+The backend has to run first. Clone
+[indo747/myportofolio](https://github.com/indo747/myportofolio), follow its own README,
+then start it:
+
+```
+./env/bin/python manage.py runserver
+```
+
+Then, in this repository:
+
 ```
 flutter pub get
-flutter run -d chrome
+dart run build_runner build
 ```
 
-Chrome is the lightest target and needs no Android SDK or Xcode. To run on an Android
-emulator or a connected device instead, use `flutter run`.
+`build_runner` is not optional. `lib/models/experience.g.dart` is generated and
+gitignored, so a fresh clone does not compile until it has been written once.
 
-Checks:
+The backend address is a compile time constant, so it is passed per run target:
+
+```
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
+flutter run                                   # Android emulator, uses 10.0.2.2:8000
+adb reverse tcp:8000 tcp:8000 && flutter run --dart-define=API_BASE_URL=http://localhost:8000
+```
+
+`10.0.2.2` is the alias the Android emulator uses for the host machine, which is why it
+is the default and the emulator needs no flag. A browser has no such alias, so Chrome
+needs the explicit value. A physical device needs `adb reverse` first, because
+`localhost` there means the phone itself. Running from an IDE instead of the terminal
+means the define has to go into the run configuration, otherwise the build silently
+falls back to the emulator default.
+
+Checks, the same three the pipeline runs:
 
 ```
 flutter analyze
@@ -42,7 +72,7 @@ old import, Tutorial 09 uses the new one. Everything here uses the new one, so
 `flutter analyze` reports nothing. That matters because it exits with code 1 even on
 information level diagnostics.
 
-Three changes against the tutorial code, all of them caught by the widget tests.
+## Deviations from the tutorial code
 
 The body of the home screen is wrapped in a `SingleChildScrollView` and the `GridView`
 no longer scrolls on its own, otherwise the info row and the grid overflow the screen on
@@ -54,7 +84,32 @@ because the test renderer uses a fallback font whose glyphs are square, so text 
 wider there than in a browser.
 
 The end date in the form comes from a date picker and the field is read only. Free text
-would reach the Django API as an invalid datetime in the next tutorial.
+would reach the Django API as an invalid datetime.
+
+The info cards no longer set their own width. The tutorial gives each one a third of the
+screen, which together with the card margins is wider than the screen, so a phone showed
+a 24 pixel overflow stripe. The row hands out equal thirds with `Expanded` instead.
+
+`MyApp` takes its `ApiClient` as a constructor argument instead of building one inside
+`Provider.create`. That is the only seam a widget test can use to inject a fake HTTP
+client, and without it every test would fire real requests at the backend.
+
+The tutorial's step 4.4 asks for the form inputs to be matched against the serializer by
+adding a Project URL field. That step is skipped on purpose. The five fields already map
+one to one onto the writable fields of `ExperienceSerializer`, so following it literally
+would mean adding a column to the Django model that nothing asks for.
+
+The API client decodes with `utf8.decode(response.bodyBytes)` rather than
+`response.body`. DRF answers without a charset, and `package:http` then falls back to
+latin-1, which mangles every non-ASCII character in a title or a description.
+
+`--delete-conflicting-outputs` is dropped from the `build_runner` calls. The option was
+removed in build_runner 2.17, which only warns and carries on, but the warning would
+appear in every local run and every CI log.
+
+The CI pins `flutter_version: 3.50.1`. The reusable workflow otherwise builds on
+whatever stable ships that day, and since `flutter analyze` exits 1 even on information
+level diagnostics, a newer stable could turn a green run red without a code change.
 
 ## Weekly progress
 
@@ -96,6 +151,72 @@ lib/
 Grew the widget tests to eight, covering the info cards, the action cards, the snack
 bar, the drawer, the navigation to the form, the two validation rules and the dialog
 contents.
+
+### Tutorial 10
+
+The app stopped being a mock and now talks to the Django backend.
+
+On the Django side, `rest_framework.authtoken` and `django-cors-headers` were installed,
+`TokenAuthentication` was put in front of `SessionAuthentication` in the global
+`REST_FRAMEWORK` settings, and `/api/v1/auth/token/` and `/api/v1/auth/logout/` were
+added. The five API views lost their `@authentication_classes([SessionAuthentication])`
+decorators, because a per view decorator overrides the global setting and an
+`Authorization` header would simply never have been looked at. One side effect of that
+reorder is visible in the tests: an anonymous write now answers 401 instead of 403,
+since DRF returns 401 when an authenticator advertises a `WWW-Authenticate` scheme.
+
+On the Flutter side:
+
+```
+lib/
+├── config.dart                     API_BASE_URL as a compile time constant
+├── main.dart                       MultiProvider over ApiClient and AuthState
+├── models/
+│   └── experience.dart             @JsonSerializable, mirrors ExperienceSerializer
+├── screens/
+│   ├── menu.dart
+│   ├── experience_list.dart        FutureBuilder, search, pull to refresh, retry
+│   ├── experience_detail.dart
+│   ├── experience_form.dart        validated form, now an authenticated POST
+│   └── login_screen.dart
+├── services/
+│   ├── api_client.dart             every HTTP call, throws ApiException on non 2xx
+│   └── auth_state.dart             ChangeNotifier holding the token
+└── widgets/
+    ├── info_card.dart
+    ├── item_card.dart
+    ├── left_drawer.dart
+    └── auth_guard.dart             ensureLoggedIn
+```
+
+Reading is public and sends no token. Writing sends `Authorization: Token <key>`, with
+the literal word `Token`, which is the only scheme DRF's `TokenAuthentication` accepts.
+The token lives in memory on `AuthState` and is deliberately not persisted, so closing
+the app signs the session out. `ensureLoggedIn` is called in three places: the drawer
+tile, the action card and `_submit` itself. The third is not redundant, it catches a
+token that was revoked while the form sat open, and a 401 from the server clears the
+session and asks for a login again.
+
+Finally `.github/workflows/main.yaml`, with a `build` job delegating to
+`very_good_workflows` (pub get, build_runner, format, analyze, test) and a `build_apk`
+job that uploads the release APK as the `app-release-apk` artifact. `min_coverage` is 0
+because the reusable workflow otherwise demands 100. The APK is signed with the debug
+keystore, which is what `flutter create` sets up, so it is not a distributable build.
+
+The widget tests grew from eight to sixteen. Every test runs against a `MockClient`, so
+no test can reach a real backend. They cover the list, the detail screen, the login
+guard, a successful login, both logout cases and a token the server rejects.
+
+The whole chain was checked by hand against a running backend as well: the list loads
+real rows, Add Experience while signed out lands on the login screen, logging in
+continues to the form, saving answers 201 and the row appears in Django, and deleting
+the token server side then saving again shows "Session expired, please log in again."
+
+Two things do not work and are not code faults. The deployed backend on PWS cannot be
+reached, because logging in at pws.cs.ui.ac.id fails with an SSO error that also blocked
+Tutorial 01, so only the local targets were testable. And the `API_BASE_URL` repository
+variable the pipeline reads has to be created in the GitHub settings by hand; until then
+the APK falls back to the emulator address.
 
 ## Use of AI
 
