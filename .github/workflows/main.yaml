@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/flutter_package.yml@v2
+    with:
+      # experience.g.dart is gitignored, so format, analyze and test need it generated first
+      setup: dart run build_runner build
+      # pinned, because flutter analyze exits 1 on information level diagnostics
+      # and a newer stable could turn a green run red without a code change
+      flutter_version: 3.50.1
+      coverage_excludes: "**/*.g.dart"
+      # the reusable workflow defaults to 100, which this project cannot reach yet
+      min_coverage: 0
+      timeout_minutes: 15
+
+  build_apk:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # the android config targets 17, and the runner default is not pinned
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart run build_runner build
+      # an unset repository variable would expand to nothing, and an explicitly
+      # empty define beats the defaultValue in String.fromEnvironment
+      - run: flutter build apk --release "--dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'http://10.0.2.2:8000' }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
