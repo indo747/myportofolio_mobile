@@ -1,12 +1,57 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:myportofolio_mobile/main.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+
+// Experience.fromJson needs every non-nullable field, so a shorter stub would
+// throw a TypeError instead of being decoded.
+const Map<String, dynamic> _savedExperience = {
+  'id': '00000000-0000-0000-0000-000000000001',
+  'title': 'IT Consultant',
+  'description': 'Built internal tools.',
+  'category': 'full-time',
+  'category_display': 'Full-Time',
+  'thumbnail': '',
+  'started_at': '2026-11-30T00:00:00Z',
+  'ended_at': null,
+  'is_ongoing': true,
+  'star_count': 0,
+  'is_starred': false,
+  'starred_by_names': '',
+};
+
+/// No test may reach the real backend, so every endpoint is answered here.
+http.Client _fakeBackend() {
+  return MockClient((request) async {
+    switch (request.url.path) {
+      case '/api/v1/auth/token/':
+        return http.Response(jsonEncode({'token': 'test-token'}), 200);
+      case '/api/v1/auth/logout/':
+        return http.Response('', 204);
+      case '/api/v1/experience/':
+        return request.method == 'POST'
+            ? http.Response(jsonEncode(_savedExperience), 201)
+            : http.Response('[]', 200);
+      default:
+        return http.Response('', 404);
+    }
+  });
+}
+
+Widget buildApp({String? initialToken}) => MyApp(
+  apiClient: ApiClient(client: _fakeBackend()),
+  initialToken: initialToken,
+);
 
 void main() {
   group('home screen', () {
     testWidgets('shows the three info cards', (WidgetTester tester) async {
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(buildApp());
 
       expect(find.text('NPM'), findsOneWidget);
       expect(find.text('2606816466'), findsOneWidget);
@@ -16,7 +61,7 @@ void main() {
     });
 
     testWidgets('renders every action card', (WidgetTester tester) async {
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(buildApp());
 
       for (final label in [
         'View Experience',
@@ -33,7 +78,7 @@ void main() {
     testWidgets('shows a snack bar when a card is tapped', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(buildApp());
 
       await tester.tap(find.text('View Education'));
       // the snack bar animates in, so the frame has to be pumped before looking
@@ -50,7 +95,7 @@ void main() {
     testWidgets('the drawer lists both destinations', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(buildApp());
 
       await tester.tap(find.byTooltip('Open navigation menu'));
       await tester.pumpAndSettle();
@@ -64,7 +109,7 @@ void main() {
     testWidgets('the Add Experience card opens the form', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(buildApp());
 
       await tester.tap(find.text('Add Experience'));
       await tester.pumpAndSettle();
@@ -76,7 +121,7 @@ void main() {
 
   group('experience form', () {
     Future<void> openForm(WidgetTester tester) async {
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(buildApp());
       await tester.tap(find.text('Add Experience'));
       await tester.pumpAndSettle();
     }
