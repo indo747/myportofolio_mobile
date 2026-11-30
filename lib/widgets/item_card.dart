@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list.dart';
 
 class ItemHomepage {
   final String name;
@@ -23,13 +24,6 @@ class ItemCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: () {
-          // hide the old one first, otherwise fast taps queue up behind each other
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(content: Text("You pressed the ${item.name} button!")),
-            );
-
           // push and not pushReplacement, so the back button returns to the menu
           if (item.name == "Add Experience") {
             Navigator.push(
@@ -38,7 +32,26 @@ class ItemCard extends StatelessWidget {
                 builder: (context) => const ExperienceFormPage(),
               ),
             );
+            return;
           }
+
+          if (item.name == "View Experience") {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const ExperienceListPage(),
+              ),
+            );
+            return;
+          }
+
+          // the cards without a destination of their own still answer the tap,
+          // hiding the old bar first so fast taps do not queue up
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(content: Text("You pressed the ${item.name} button!")),
+            );
         },
         child: Container(
           padding: const EdgeInsets.all(8),

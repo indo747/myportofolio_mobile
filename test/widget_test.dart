@@ -26,7 +26,7 @@ const Map<String, dynamic> _savedExperience = {
 };
 
 /// No test may reach the real backend, so every endpoint is answered here.
-http.Client _fakeBackend() {
+http.Client _fakeBackend(List<Map<String, dynamic>> experiences) {
   return MockClient((request) async {
     switch (request.url.path) {
       case '/api/v1/auth/token/':
@@ -36,15 +36,18 @@ http.Client _fakeBackend() {
       case '/api/v1/experience/':
         return request.method == 'POST'
             ? http.Response(jsonEncode(_savedExperience), 201)
-            : http.Response('[]', 200);
+            : http.Response(jsonEncode(experiences), 200);
       default:
         return http.Response('', 404);
     }
   });
 }
 
-Widget buildApp({String? initialToken}) => MyApp(
-  apiClient: ApiClient(client: _fakeBackend()),
+Widget buildApp({
+  String? initialToken,
+  List<Map<String, dynamic>> experiences = const [],
+}) => MyApp(
+  apiClient: ApiClient(client: _fakeBackend(experiences)),
   initialToken: initialToken,
 );
 
@@ -176,6 +179,36 @@ void main() {
       // the default of the dropdown, shown as its label and not as its stored value
       expect(find.text('Type of work: Full-Time'), findsOneWidget);
       expect(find.text('End date: ongoing'), findsOneWidget);
+    });
+  });
+
+  group('experience list', () {
+    testWidgets('the View Experience card opens the list', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildApp());
+
+      await tester.tap(find.text('View Experience'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Search by role'), findsOneWidget);
+      // the fake backend answers with an empty array
+      expect(find.text('No experience found.'), findsOneWidget);
+    });
+
+    testWidgets('a row opens the detail screen', (WidgetTester tester) async {
+      await tester.pumpWidget(buildApp(experiences: const [_savedExperience]));
+
+      await tester.tap(find.text('View Experience'));
+      await tester.pumpAndSettle();
+      expect(find.text('Full-Time, ongoing'), findsOneWidget);
+
+      await tester.tap(find.text('IT Consultant'));
+      await tester.pumpAndSettle();
+
+      // only the detail screen shows the description and the star count
+      expect(find.text('Built internal tools.'), findsOneWidget);
+      expect(find.text('0 star(s)'), findsOneWidget);
     });
   });
 }
