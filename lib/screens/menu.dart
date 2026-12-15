@@ -16,6 +16,7 @@ class MyHomePage extends StatelessWidget {
     ItemHomepage("View Experience", Icons.work, Color(0xFF3949AB)),
     ItemHomepage("View Education", Icons.school, Color(0xFF00897B)),
     ItemHomepage("Add Experience", Icons.add_circle, Color(0xFFEF6C00)),
+    ItemHomepage("Add Education", Icons.school_outlined, Color(0xFF6A1B9A)),
     ItemHomepage("Logout", Icons.logout, Color(0xFFC62828)),
   ];
 
