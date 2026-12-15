@@ -13,11 +13,10 @@ to the Django web portfolio at
 project's `/api/v1/` endpoints.
 
 The home screen shows three info cards with my student details and a grid of action
-cards. View Experience opens a list that is loaded from the backend and leads to a
-detail screen. Add Experience asks for a login and then posts a new entry through the
-API. Logout revokes the token. View Education still answers with a snack bar, because
-the Education section is the one the individual assignments build on rather than the
-tutorials.
+cards. View Experience and View Education each open a list that is loaded from the
+backend and lead to a detail screen. Add Experience and Add Education ask for a login
+and then post a new entry through the API. Logout revokes the token. Experience is the
+section the tutorials build on, Education the one the individual assignments build on.
 
 ## Setup
 

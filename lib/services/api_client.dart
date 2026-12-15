@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'package:myportofolio_mobile/config.dart';
+import 'package:myportofolio_mobile/models/education.dart';
 import 'package:myportofolio_mobile/models/experience.dart';
 
 /// Thrown when the backend answers with a status outside the 2xx range.
@@ -50,6 +51,31 @@ class ApiClient {
       body: jsonEncode(experience.toJson()),
     );
     return _decodeObject(response, Experience.fromJson);
+  }
+
+  /// Public as well, education is readable without an account.
+  Future<List<Education>> getEducation({String degree = ''}) async {
+    final response = await _client.get(
+      // education_list filters on degree__icontains when the parameter is there
+      _uri(
+        '/api/v1/education/',
+        degree.isEmpty ? const {} : {'degree': degree},
+      ),
+      headers: _readHeaders,
+    );
+    return _decodeList(response, Education.fromJson);
+  }
+
+  Future<Education> createEducation(
+    Education education, {
+    required String token,
+  }) async {
+    final response = await _client.post(
+      _uri('/api/v1/education/'),
+      headers: _writeHeaders(token),
+      body: jsonEncode(education.toJson()),
+    );
+    return _decodeObject(response, Education.fromJson);
   }
 
   Future<String> obtainToken(String username, String password) async {

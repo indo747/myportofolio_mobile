@@ -1,5 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import 'package:myportofolio_mobile/models/education.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 
 class EducationFormPage extends StatefulWidget {
@@ -20,6 +25,7 @@ class _EducationFormPageState extends State<EducationFormPage> {
   String _description = "";
   DateTime? _startedAt;
   DateTime? _endedAt;
+  bool _isSubmitting = false;
 
   // mirrors Education.LEVEL_CHOICES on the Django side, key stored, label shown
   static const Map<String, String> _levels = {
@@ -78,17 +84,78 @@ class _EducationFormPageState extends State<EducationFormPage> {
     return null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    _showEntered();
+    // checked again here and not only on the way in, because the token may have
+    // been revoked while the form sat open
+    if (!await ensureLoggedIn(context)) return;
+    if (!mounted) return;
+
+    final auth = context.read<AuthState>();
+    final apiClient = context.read<ApiClient>();
+    final messenger = ScaffoldMessenger.of(context);
+    final token = auth.token;
+    if (token == null) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      await apiClient.createEducation(
+        Education(
+          degree: _degree,
+          institution: _institution,
+          level: _level,
+          description: _description,
+          // the validator above rejects an empty start date, so this is set
+          startedAt: _startedAt!,
+          endedAt: _endedAt,
+        ),
+        token: token,
+      );
+      if (!mounted) return;
+      _showSaved();
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) {
+        // the server does not know this token any more, so the session restarts
+        await auth.logout();
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text("Session expired, please log in again."),
+          ),
+        );
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            error.statusCode == 403
+                ? "This account may not add an education entry."
+                : "Could not save, the server answered ${error.statusCode}.",
+          ),
+        ),
+      );
+    } catch (error) {
+      // an unreachable backend throws ClientException, not ApiException
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Cannot reach the server.")),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
 
-  void _showEntered() {
+  void _showSaved() {
     showDialog<void>(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Education entered'),
+          title: const Text('Education added!'),
           content: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,11 +324,21 @@ class _EducationFormPageState extends State<EducationFormPage> {
                     style: ButtonStyle(
                       backgroundColor: WidgetStateProperty.all(Colors.indigo),
                     ),
-                    onPressed: _submit,
-                    child: const Text(
-                      "Save",
-                      style: TextStyle(color: Colors.white),
-                    ),
+                    // disabled while the request runs, so a double tap cannot post twice
+                    onPressed: _isSubmitting ? null : _submit,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            "Save",
+                            style: TextStyle(color: Colors.white),
+                          ),
                   ),
                 ),
               ),

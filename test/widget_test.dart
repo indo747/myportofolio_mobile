@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:myportofolio_mobile/main.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/widgets/item_card.dart';
 
 // Experience.fromJson needs every non-nullable field, so a shorter stub would
 // throw a TypeError instead of being decoded.
@@ -25,9 +26,26 @@ const Map<String, dynamic> _savedExperience = {
   'starred_by_names': '',
 };
 
+// same reason as above, EducationSerializer sends every one of these fields
+const Map<String, dynamic> _savedEducation = {
+  'id': '00000000-0000-0000-0000-000000000002',
+  'degree': 'MSc Computer Science',
+  'institution': 'TU Darmstadt',
+  'level': 'master',
+  'level_display': 'Master',
+  'description': 'Currently enrolled.',
+  'started_at': '2026-04-01',
+  'ended_at': null,
+  'is_current': true,
+  'star_count': 0,
+  'is_starred': false,
+  'starred_by_names': '',
+};
+
 /// No test may reach the real backend, so every endpoint is answered here.
 http.Client _fakeBackend(
   List<Map<String, dynamic>> experiences,
+  List<Map<String, dynamic>> education,
   int postStatus,
 ) {
   return MockClient((request) async {
@@ -43,6 +61,13 @@ http.Client _fakeBackend(
         return postStatus == 201
             ? http.Response(jsonEncode(_savedExperience), 201)
             : http.Response('{"detail": "no"}', postStatus);
+      case '/api/v1/education/':
+        if (request.method != 'POST') {
+          return http.Response(jsonEncode(education), 200);
+        }
+        return postStatus == 201
+            ? http.Response(jsonEncode(_savedEducation), 201)
+            : http.Response('{"detail": "no"}', postStatus);
       default:
         return http.Response('', 404);
     }
@@ -52,9 +77,12 @@ http.Client _fakeBackend(
 Widget buildApp({
   String? initialToken,
   List<Map<String, dynamic>> experiences = const [],
+  List<Map<String, dynamic>> education = const [],
   int postStatus = 201,
 }) => MyApp(
-  apiClient: ApiClient(client: _fakeBackend(experiences, postStatus)),
+  apiClient: ApiClient(
+    client: _fakeBackend(experiences, education, postStatus),
+  ),
   initialToken: initialToken,
 );
 
@@ -85,19 +113,26 @@ void main() {
       expect(find.byIcon(Icons.school), findsOneWidget);
     });
 
-    testWidgets('shows a snack bar when a card is tapped', (
+    testWidgets('shows a snack bar for a card without a destination', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(buildApp());
+      // every card on the home grid has a screen of its own by now, so the
+      // fallback is pumped on its own instead of through the menu
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ItemCard(
+              ItemHomepage('View Skills', Icons.star, Colors.teal),
+            ),
+          ),
+        ),
+      );
 
-      await tester.tap(find.text('View Education'));
+      await tester.tap(find.text('View Skills'));
       // the snack bar animates in, so the frame has to be pumped before looking
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('You pressed the View Education button!'),
-        findsOneWidget,
-      );
+      expect(find.text('You pressed the View Skills button!'), findsOneWidget);
     });
   });
 
@@ -115,6 +150,8 @@ void main() {
       // once on the action card, once in the drawer
       expect(find.text('Add Experience'), findsNWidgets(2));
       expect(find.text('View Experience'), findsNWidgets(2));
+      expect(find.text('Add Education'), findsNWidgets(2));
+      expect(find.text('View Education'), findsNWidgets(2));
       // signed out, so the session tile offers to log in
       expect(find.text('Login'), findsOneWidget);
     });
@@ -220,6 +257,87 @@ void main() {
       // only the detail screen shows the description and the star count
       expect(find.text('Built internal tools.'), findsOneWidget);
       expect(find.text('0 star(s)'), findsOneWidget);
+    });
+  });
+
+  group('education list', () {
+    testWidgets('the View Education card opens the list', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildApp());
+
+      await tester.tap(find.text('View Education'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Search by degree'), findsOneWidget);
+      // the fake backend answers with an empty array
+      expect(find.text('No education found.'), findsOneWidget);
+    });
+
+    testWidgets('a row opens the detail screen', (WidgetTester tester) async {
+      await tester.pumpWidget(buildApp(education: const [_savedEducation]));
+
+      await tester.tap(find.text('View Education'));
+      await tester.pumpAndSettle();
+      expect(find.text('TU Darmstadt, 2026 to present'), findsOneWidget);
+
+      await tester.tap(find.text('MSc Computer Science'));
+      await tester.pumpAndSettle();
+
+      // only the detail screen shows the description and the star count
+      expect(find.text('Currently enrolled.'), findsOneWidget);
+      expect(find.text('0 star(s)'), findsOneWidget);
+    });
+  });
+
+  group('education form', () {
+    Future<void> openForm(WidgetTester tester) async {
+      await tester.pumpWidget(buildApp(initialToken: 'test-token'));
+      // the card sits in the second grid row, below the edge of the test viewport
+      await tester.ensureVisible(find.text('Add Education'));
+      await tester.tap(find.text('Add Education'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('refuses to save while the required fields are empty', (
+      WidgetTester tester,
+    ) async {
+      await openForm(tester);
+
+      // six fields do not fit the test viewport, so the button is scrolled to
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter a degree.'), findsOneWidget);
+      expect(find.text('Enter an institution.'), findsOneWidget);
+      expect(find.text('Pick a start date.'), findsOneWidget);
+      expect(find.text('Education added!'), findsNothing);
+    });
+
+    testWidgets('saves once every required field is filled in', (
+      WidgetTester tester,
+    ) async {
+      await openForm(tester);
+
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'MSc Computer Science',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), 'TU Darmstadt');
+
+      // the date fields are read only, the picker is the only way to fill them
+      await tester.tap(find.byType(TextFormField).at(3));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Education added!'), findsOneWidget);
+      expect(find.text('Degree: MSc Computer Science'), findsOneWidget);
     });
   });
 
