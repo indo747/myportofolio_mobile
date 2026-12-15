@@ -217,6 +217,119 @@ Tutorial 01, so only the local targets were testable. And the `API_BASE_URL` rep
 variable the pipeline reads has to be created in the GitHub settings by hand; until then
 the APK falls back to the emulator address.
 
+### Assignment 7
+
+**AI Disclosure**
+
+Google Gemini was used as a learning assistant while familiarizing myself with Flutter and
+Dart. Since Flutter introduces a different development approach compared to Django, I mainly
+used AI to clarify unfamiliar concepts and terminology.
+
+**Prompt strategy**
+
+- I asked for explanations of widget trees and parent-child relationships between widgets.
+- I discussed the differences between `StatelessWidget` and `StatefulWidget` and when each
+  should be used.
+- I asked Gemini to explain the purpose of `BuildContext` and how it relates to the `build()`
+  method.
+- I also requested feedback on the organization of existing widgets and suggestions for making
+  reusable components easier to understand.
+- Where necessary, I used AI to explain Dart syntax and analyzer messages.
+- I asked for explanations of how widget properties can be used to customize individual
+  components without duplicating their implementation.
+
+**Limitations and manual verification**
+
+- Some Flutter concepts can be explained theoretically but are easier to understand by
+  observing their actual behaviour in the application.
+- General Flutter examples may introduce unnecessary complexity for a basic assignment.
+- Suggestions need to remain consistent with the widget structure introduced in Tutorial 08.
+- The final application behaviour and analyzer results need to be checked in the local Flutter
+  environment.
+- Additional abstractions are not necessarily beneficial when the existing widget structure is
+  already sufficiently clear.
+
+### Assignment 8
+
+**AI Disclosure**
+
+**Tools and purpose**
+
+- Google Gemini was used to clarify Flutter navigation, form handling and layout concepts.
+- I also used AI for feedback on existing code, readability improvements and explanations of
+  potential UI problems.
+
+**Prompt strategy**
+
+- I asked questions about `Navigator.push()`, `Navigator.pushReplacement()` and
+  `Navigator.pop()` to better understand how Flutter manages its navigation stack.
+- For the form implementation, I discussed the relationship between `GlobalKey<FormState>`,
+  `validator` and `validate()`.
+- I asked why selecting a specific keyboard type is not sufficient to guarantee valid user
+  input.
+- I used Gemini to understand how scrolling and layout widgets behave when the available
+  screen space becomes limited.
+- I also requested small refactoring suggestions for existing form and navigation code without
+  changing the intended functionality.
+- Where appropriate, AI was used to suggest clearer comments for parts of the implementation
+  that were less straightforward.
+
+**Limitations and manual verification**
+
+- Layout suggestions need to be tested on different screen sizes because AI cannot directly
+  confirm how the interface behaves when the keyboard is open.
+- Navigation suggestions need to account for both the action cards and the shared drawer.
+- Input validation must follow the requirements of the actual portfolio model rather than
+  generic form examples.
+- Readability improvements should not introduce unnecessary widgets or additional complexity.
+- Navigation and form validation need to be verified through actual interaction with the
+  application.
+
+### Assignment 9
+
+**AI Disclosure**
+
+**Tools and purpose**
+
+- Google Gemini was used as a supporting tool for understanding the integration between
+  Flutter and Django REST Framework.
+- AI assistance mainly focused on API communication, JSON serialization, token-based
+  authentication, error analysis and CI/CD concepts.
+- I also used it to review selected code snippets and discuss possible improvements to the
+  existing implementation.
+
+**Prompt strategy**
+
+- I divided my questions into smaller topics instead of requesting a complete backend
+  integration.
+- I asked Gemini to explain how `JsonSerializable` converts JSON responses into Dart objects
+  and why server-generated fields should be excluded from outgoing requests.
+- I discussed the differences between Django's `SessionAuthentication` and DRF's
+  `TokenAuthentication`.
+- For asynchronous data loading, I asked why a `Future` should be initialized in `initState()`
+  instead of directly inside `build()`.
+- I used AI to understand possible causes of unsuccessful HTTP requests and how different
+  response codes should be handled.
+- For CI/CD, I asked for explanations of GitHub Actions, automated analysis, code generation
+  and APK artifacts.
+- I also requested feedback on code readability, error handling and possible refactoring of
+  existing API-related functions.
+- AI was additionally used to clarify the relationship between generated Dart files,
+  dependency configuration and the automated build process.
+
+**Limitations and manual verification**
+
+- API suggestions depend on the actual Django endpoints, serializer fields and authentication
+  configuration.
+- Generic authentication examples may not match the token handling implemented in Tutorial 10.
+- AI cannot confirm successful backend integration without the application communicating with
+  the actual Django server.
+- CI/CD explanations do not replace checking the workflow results directly on GitHub.
+- Generated files, environment configuration and API URLs need to be checked against the actual
+  project setup.
+- Sensitive information such as authentication tokens must not be included in publicly
+  accessible documentation.
+
 ## Use of AI
 
 Google Gemini Flash 3.6 was used to explain individual assignment requirements and to
